@@ -98,7 +98,8 @@ export function warmOwnership(requests, shelf, passages, meter) {
     totals.avoided += avoided;
     totals.opens += record.uses;
   }
-  const unknownPaid = Math.max(0, meter.paid - totals.observedPaid);
+  const lifetimePaid = meter.settled ?? meter.paid;
+  const unknownPaid = Math.max(0, lifetimePaid - totals.observedPaid);
   return {
     rows,
     groups: [...groups.values()],

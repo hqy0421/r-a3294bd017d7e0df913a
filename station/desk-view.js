@@ -2,9 +2,10 @@ import { bytes, button, element, metrics, mount, ms, table } from './elements.js
 import { reasonText } from './activity.js';
 
 export function renderBalance(state) {
+  const windowSeconds = state.windowMs / 1000;
   const values = [
     ['可用额度', bytes(state.available)],
-    ['已付正文', bytes(state.paid)],
+    ['窗口内已付正文', bytes(state.paid)],
     ['在途占额', bytes(state.reserved)],
     ['空余席位', state.freeLanes + ' / ' + state.lanes],
   ];
@@ -16,7 +17,10 @@ export function renderBalance(state) {
     node.append(element('strong', value));
     return node;
   });
-  mount('balance').replaceChildren(...fields);
+  const root = mount('balance');
+  root.replaceChildren(...fields);
+  root.append(element('small', '已读正文按各段实际读取时间计费，读满 ' +
+    windowSeconds + ' 秒出窗后自动归还；取消仅释放该趟未读预留。'));
 }
 
 export function renderInventory(state, discard, stop) {
@@ -133,7 +137,9 @@ export function renderActivity(activity) {
       return reasonText(item.reason);
     }
     if (Number.isFinite(item.paid)) {
-      return '实付 ' + bytes(item.paid) + '；释放 ' + bytes(item.released);
+      const text = '窗口内计费 ' + bytes(item.paid) +
+        '；实读 ' + bytes(item.read ?? item.paid) + '；释放 ' + bytes(item.released);
+      return text;
     }
     if (item.sources) {
       return item.sources.join(' + ') || '全部离开';

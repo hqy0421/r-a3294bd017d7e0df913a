@@ -45,7 +45,7 @@ export class Experiment {
     this.#publish = publish;
     this.conditions = new Conditions();
     this.activity = new StationActivity(this.now);
-    this.meter = new ByteMeter();
+    this.meter = new ByteMeter(undefined, undefined, { now: this.now });
     this.shelf = new BriefShelf({ capacity: 5, now: this.now });
     this.passages = new PassageSamples();
     this.journal = new TransferJournal({ run: this.run, origin: location.origin, now: this.now });
@@ -95,14 +95,14 @@ export class Experiment {
       this.conditions.bind(document, window),
     );
     const clock = setInterval(() => {
-      if (this.shelf.snapshot().entries.length || this.#hadEntries) {
+      const shelf = this.shelf.snapshot();
+      const meter = this.meter.snapshot();
+      if (shelf.entries.length || meter.active || meter.held) {
         this.refresh();
       }
     }, 1000);
     this.#dispose.push(() => clearInterval(clock));
   }
-
-  #hadEntries = false;
 
   emit = (type, data) => {
     this.activity.record(type, data);
@@ -176,7 +176,6 @@ export class Experiment {
     const passages = this.passages.snapshot();
     const activity = this.activity.snapshot();
     const ownership = warmOwnership(requests, shelf, passages, meter);
-    this.#hadEntries = shelf.entries.length > 0;
     return {
       run: this.run,
       release: this.release,

@@ -9,9 +9,9 @@ import { PassageSamples } from '../navigation/comparison.js';
 
 function fixture() {
   let time = 0;
-  const now = () => ++time;
+  const now = () => time;
   const conditions = new Conditions();
-  const meter = new ByteMeter(180, 2);
+  const meter = new ByteMeter(180, 2, { now, windowMs: 30 });
   const shelf = new BriefShelf({ capacity: 2, now });
   const flights = [];
   const events = [];
@@ -44,7 +44,10 @@ function fixture() {
     publish: (_, view) => shown.push(view),
     paint: async () => {},
   });
-  return { conditions, meter, shelf, flights, events, shown, departures, desk, samples };
+  return {
+    conditions, meter, shelf, flights, events, shown, departures, desk, samples,
+    setTime: value => { time = value; },
+  };
 }
 
 const a = { key: 'a/day', bytes: 90, revision: '1', ttlMs: 1000 };
@@ -87,4 +90,26 @@ test('older open cannot present or contribute after replacement', async () => {
   assert.equal((await previous).outcome, 'superseded');
   assert.deepEqual(f.shown.map(entry => entry.key), [b.key]);
   assert.equal(f.samples.snapshot().rows.length, 1);
+});
+
+test('a slow flight frees the early segment so an affordable next departure really starts', async () => {
+  const f = fixture();
+  const small = { key: 'c/day', bytes: 30, revision: '1', ttlMs: 1000 };
+  const slow = f.departures.attempt(small);
+  // 首段 30 字节读入后，慢请求一直停着，跨过整个计费窗口。
+  f.flights[0].progress(30);
+  f.setTime(32);
+  // 旧实现会保留整趟占额，30 字节的下一站在此被拒；新实现下首段已出窗。
+  assert.equal(f.meter.snapshot().reserved, 0);
+  // attempt 在首个 await 前同步完成预留与发车，故这里已能看到真实第二趟请求。
+  const nextAttempt = f.departures.attempt({ ...small, key: 'd/day' });
+  assert.equal(f.flights.length, 2);
+  f.flights[0].complete();
+  f.flights[1].complete();
+  const slowResult = await slow;
+  const nextResult = await nextAttempt;
+  assert.equal(slowResult.ready, true);
+  assert.equal(nextResult.allowed, true);
+  assert.equal(f.meter.snapshot().byKey['c/day'], 30);
+  assert.equal(f.meter.snapshot().byKey['d/day'], 30);
 });
